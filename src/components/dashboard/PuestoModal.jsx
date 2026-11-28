@@ -8,6 +8,8 @@ import Modal from '../ui/Modal'
 import { fieldClass } from '../ui/fieldStyles'
 import ClienteQuickCreate from './ClienteQuickCreate'
 import { cuentaNoAsignable, etiquetaOpcionCuenta, ordenarCuentasPorCupo } from '../../lib/cuentaEstado'
+import { errorPago, pagoInicial, pagoParaEnviar } from '../../lib/pagos'
+import PagoRenovacion from './PagoRenovacion'
 
 let extraSeq = 0
 function extraKey() {
@@ -23,6 +25,7 @@ export default function PuestoModal({
   puesto,
   clientesPrecargados,
   onClienteCreado,
+  deudas,
 }) {
   const [idUsuario, setIdUsuario] = useState('')
   const [pin, setPin] = useState('')
@@ -36,6 +39,8 @@ export default function PuestoModal({
   const [clientes, setClientes] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [idGuardado, setIdGuardado] = useState(null)
+  const [pago, setPago] = useState(pagoInicial)
+  const [error, setError] = useState('')
   const { request } = useApi()
   const cuentasCargadas = useRef(new Set())
 
@@ -50,6 +55,8 @@ export default function PuestoModal({
       cuentasCargadas.current = new Set()
       setCuentasPorPlat({})
       setIdGuardado(null)
+      setPago(pagoInicial())
+      setError('')
       if (puesto) {
         setIdUsuario(puesto.id_usuario || '')
         setPin(puesto.pin || '')
@@ -112,15 +119,56 @@ export default function PuestoModal({
     setExtras((prev) => prev.filter((linea) => linea.key !== key))
   }
 
+  // Venta nueva: lo que paga el cliente por todo lo que se asigna ahora
+  const extrasValidas = esCombo ? extras.filter((linea) => linea.id_cuenta && !linea.id_puesto) : []
+  const valorExtra = (linea) => parseFloat(linea.valor_venta !== '' ? linea.valor_venta : valorVenta) || 0
+  const totalVenta = Math.round(
+    (parseFloat(valorVenta) || 0) + extrasValidas.reduce((suma, linea) => suma + valorExtra(linea), 0)
+  )
+  const saldoFavor = deudas?.get(idUsuario)?.saldo || 0
+
+  function nombrePlataforma(idPlataforma) {
+    return plataformas.find((p) => String(p.id) === String(idPlataforma))?.nombre_plat || '—'
+  }
+
+  function pagoDeLaVenta() {
+    // Sin precio y sin escribir monto no hay nada que cobrar
+    if (pago.modo === 'pagado' && totalVenta === 0 && !(Number(pago.monto) > 0) && !pago.usarSaldo) {
+      return { registrar: false }
+    }
+    const detalle = [
+      {
+        plataforma: nombrePlataforma(cuenta?.id_plataforma),
+        correo: cuenta?.correo || '—',
+        valor: parseFloat(valorVenta) || 0,
+        fecha: vencimiento || '',
+      },
+      ...extrasValidas.map((linea) => ({
+        plataforma: nombrePlataforma(linea.id_plataforma),
+        correo: (cuentasPorPlat[linea.id_plataforma] || []).find((c) => c.id === linea.id_cuenta)?.correo || '—',
+        valor: valorExtra(linea),
+        fecha: linea.vencimiento_usuario || vencimiento || '',
+      })),
+    ]
+    return pagoParaEnviar(pago, detalle, totalVenta, saldoFavor)
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!idUsuario) return
 
+    let pagoVenta = null
+    if (!esEdicion) {
+      const problema = pago.modo === 'pagado' && totalVenta === 0 ? '' : errorPago(pago, totalVenta, saldoFavor)
+      if (problema) {
+        setError(problema)
+        return
+      }
+      pagoVenta = pagoDeLaVenta()
+    }
+    setError('')
     setIsLoading(true)
 
-    const extrasValidas = esCombo
-      ? extras.filter((linea) => linea.id_cuenta && !linea.id_puesto)
-      : []
     const esComboFinal = esCombo || extrasValidas.length > 0
 
     const puestoData = {
@@ -147,7 +195,8 @@ export default function PuestoModal({
         es_combo: true,
         valor_venta: parseFloat(linea.valor_venta !== '' ? linea.valor_venta : valorVenta) || 0,
         notas: String(linea.notas != null && linea.notas !== '' ? linea.notas : notas || '').trim() || null,
-      }))
+      })),
+      pagoVenta
     )
     setIsLoading(false)
     if (result && typeof result === 'object') {
@@ -344,6 +393,12 @@ export default function PuestoModal({
             </Button>
           </div>
         ) : null}
+
+        {!esEdicion ? (
+          <PagoRenovacion tipo="cobro" pago={pago} onChange={setPago} sugerido={totalVenta} saldo={saldoFavor} />
+        ) : null}
+
+        {error ? <p className="text-sm text-red-400">{error}</p> : null}
 
         <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1">

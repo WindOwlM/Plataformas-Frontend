@@ -123,7 +123,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { request, loading } = useApi()
-  const { deudas } = useDeudas(request)
+  const { deudas, recargarDeudas } = useDeudas(request)
   const [plataformas, setPlataformas] = useState([])
   // En la vista de inhabilitadas se muestran todas las plataformas por defecto
   const [plataformaId, setPlataformaId] = useState(soloInhabilitadas ? 'todas' : '')
@@ -271,7 +271,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
     }, 200)
   }, [])
 
-  const guardarPuesto = useCallback(async (puestoData, extras = []) => {
+  const guardarPuesto = useCallback(async (puestoData, extras = [], pagoVenta = null) => {
     const cuentaId = puestoCuenta?.id || puestoData.id_cuenta
     if (!cuentaId) return false
 
@@ -299,10 +299,19 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
       if (extraResult.error) fallidas.push(index)
     }
 
+    // Asignación nueva = venta: se guarda el pago (nunca bloquea; si falla sale aviso amarillo)
+    if (!puestoData.id && pagoVenta?.registrar) {
+      await request('/pagos/venta', {
+        method: 'POST',
+        body: JSON.stringify({ id_usuario: puestoData.id_usuario, pago: pagoVenta }),
+      })
+      recargarDeudas()
+    }
+
     await cargarCuentas()
     if (fallidas.length > 0) return { idPuesto, fallidas }
     return true
-  }, [puestoCuenta, request, cargarCuentas])
+  }, [puestoCuenta, request, cargarCuentas, recargarDeudas])
 
   const quitarCliente = useCallback(async (accion) => {
     if (!quitar?.cuenta?.id || !quitar?.puesto?.id) return
@@ -692,6 +701,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
         puesto={puestoEditando}
         clientesPrecargados={clientes}
         onClienteCreado={onClienteCreado}
+        deudas={deudas}
       />
 
       <CuentaModal
