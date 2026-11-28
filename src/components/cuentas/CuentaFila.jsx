@@ -103,7 +103,7 @@ function BotonCopiar({ texto, titulo }) {
   return (
     <button
       type="button"
-      className={`p-1 rounded ${ok ? 'text-emerald-400' : 'text-gray-500 hover:text-white'}`}
+      className={`p-1.5 -m-0.5 rounded cursor-pointer ${ok ? 'text-emerald-400' : 'text-gray-500 hover:text-white'}`}
       title={ok ? 'Copiado' : titulo}
       aria-label={titulo}
       onClick={async (e) => {
@@ -328,8 +328,10 @@ const CuentaFila = memo(function CuentaFila({
   const verCorreos = puedeVerCorreos(cuenta, correoVinculado)
 
   function alTocarFila(e) {
-    // Los botones y menús de la fila no despliegan la cuenta
-    if (e.target.closest('button, a, input, select, [role="menu"]')) return
+    // Los botones, menús y el correo/contraseña no despliegan ni cierran la cuenta
+    if (e.target.closest('button, a, input, select, [role="menu"], [data-no-toggle]')) return
+    // Si estaba seleccionando texto para copiarlo, tampoco
+    if (window.getSelection?.()?.toString()) return
     onToggle(cuenta.id)
   }
 
@@ -369,14 +371,16 @@ const CuentaFila = memo(function CuentaFila({
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="text-white font-semibold break-all">{cuenta.correo || 'Sin correo'}</span>
-            <BotonCopiar texto={cuenta.correo} titulo="Copiar correo" />
+            <span data-no-toggle className="inline-flex items-center gap-0.5 cursor-text">
+              <span className="text-white font-semibold break-all select-text">{cuenta.correo || 'Sin correo'}</span>
+              <BotonCopiar texto={cuenta.correo} titulo="Copiar correo" />
+            </span>
             <CorteBadges puestos={puestos} cuenta={cuenta} />
           </div>
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-400">
             {cuenta.contrasena ? (
-              <span className="inline-flex items-center">
-                <span className="font-mono text-gray-300 break-all">{cuenta.contrasena}</span>
+              <span data-no-toggle className="inline-flex items-center gap-0.5 cursor-text">
+                <span className="font-mono text-gray-300 break-all select-text">{cuenta.contrasena}</span>
                 <BotonCopiar texto={cuenta.contrasena} titulo="Copiar contraseña" />
               </span>
             ) : (
