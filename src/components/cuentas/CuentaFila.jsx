@@ -7,7 +7,6 @@ import {
   ClipboardCopy,
   Copy,
   Mail,
-  MessageCircle,
   MoreHorizontal,
   Pencil,
   Scissors,
@@ -16,6 +15,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import Button from '../ui/Button'
+import BotonWhatsApp from '../ui/BotonWhatsApp'
 import FechaBadge from '../ui/FechaBadge'
 import CorteBadges, { CorteBadgePuesto } from '../ui/CorteBadges'
 import EtiquetaDebe from '../ui/EtiquetaDebe'
@@ -23,7 +23,7 @@ import EtiquetaSaldo from '../ui/EtiquetaSaldo'
 import { claseFila } from '../../lib/filaSeleccion'
 import { cuentaInhabilitada, cuentaLlena } from '../../lib/cuentaEstado'
 import { esComboPuesto } from '../../lib/agruparCuentas'
-import { abrirWhatsApp, enlaceWhatsApp, formatSaldo, mensajeDatosCuenta, puestoCortado, resumenCorte } from '../../lib/vencimientos'
+import { formatSaldo, numeroWhatsApp, mensajeDatosCuenta, puestoCortado, resumenCorte } from '../../lib/vencimientos'
 
 // Solo las cuentas propias (correos tuyos) o las que ya tienen el correo conectado
 function puedeVerCorreos(cuenta, correoVinculado) {
@@ -192,7 +192,6 @@ function TarjetaCliente({
   const recordatorio = puestoCortado(puesto)
   const nombre = puesto.usuario?.nombre || 'Sin cliente'
   const telefono = puesto.usuario?.numero_telefono || ''
-  const enlace = enlaceWhatsApp(telefono, mensajeDatosCuenta(cuenta, puesto))
 
   const etiquetas = (
     <>
@@ -275,11 +274,8 @@ function TarjetaCliente({
       </div>
       <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 xl:justify-end">
         <BotonCopiarDatos cuenta={cuenta} puesto={puesto} />
-        {enlace ? (
-          <Button size="sm" variant="success" onClick={() => abrirWhatsApp(enlace)}>
-            <MessageCircle className="h-3.5 w-3.5" />
-            WhatsApp
-          </Button>
+        {numeroWhatsApp(telefono) ? (
+          <BotonWhatsApp telefono={telefono} mensaje={mensajeDatosCuenta(cuenta, puesto)} />
         ) : null}
         <MenuAcciones
           etiqueta={`Más opciones de ${nombre}`}

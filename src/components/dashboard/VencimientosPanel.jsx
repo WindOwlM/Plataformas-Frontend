@@ -4,7 +4,8 @@ import { Clock, CalendarClock, CircleAlert, Copy, ExternalLink, Loader2, Message
 import { useApi } from '../../hooks/useApi'
 import StatCard from './StatCard'
 import Button from '../ui/Button'
-import { abrirWhatsApp as abrirEnlaceWhatsApp, bucketMeta, enlaceWhatsApp, formatFecha, mensajeCuentasProveedor, mensajeRecordatorioHoy } from '../../lib/vencimientos'
+import BotonWhatsApp from '../ui/BotonWhatsApp'
+import { bucketMeta, formatFecha, mensajeCuentasProveedor, mensajeRecordatorioHoy } from '../../lib/vencimientos'
 import { claseFila } from '../../lib/filaSeleccion'
 import { clavePlataforma } from '../../lib/agruparCuentas'
 import RenovarModal from './RenovarModal'
@@ -63,11 +64,6 @@ const ItemRow = memo(function ItemRow({ item, onRenovar, onVerCuenta, selecciona
     }
   }
 
-  function abrirWhatsApp() {
-    const enlace = enlaceWhatsApp(item.telefono, mensajeRecordatorioHoy(item))
-    abrirEnlaceWhatsApp(enlace)
-  }
-
   return (
     <div
       className={claseFila(
@@ -123,10 +119,7 @@ const ItemRow = memo(function ItemRow({ item, onRenovar, onVerCuenta, selecciona
         ) : null}
         {esHoy && item.tipo !== 'cuenta' ? (
           item.telefono ? (
-            <Button size="sm" variant="success" onClick={abrirWhatsApp}>
-              <MessageCircle className="h-3.5 w-3.5" />
-              WhatsApp
-            </Button>
+            <BotonWhatsApp telefono={item.telefono} mensaje={mensajeRecordatorioHoy(item)} />
           ) : (
             <Button size="sm" variant="secondary" disabled title="Este cliente no tiene teléfono guardado">
               <MessageCircle className="h-3.5 w-3.5" />
