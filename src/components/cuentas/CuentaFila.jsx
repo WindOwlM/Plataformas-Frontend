@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardCopy,
   Copy,
+  Crown,
   Mail,
   MoreHorizontal,
   Pencil,
@@ -24,6 +25,7 @@ import { claseFila } from '../../lib/filaSeleccion'
 import { cuentaInhabilitada, cuentaLlena } from '../../lib/cuentaEstado'
 import { esComboPuesto } from '../../lib/agruparCuentas'
 import { formatSaldo, numeroWhatsApp, mensajeDatosCuenta, puestoCortado, resumenCorte } from '../../lib/vencimientos'
+import { puestoPrincipalActivo } from '../../lib/perfilPrincipal'
 
 // Solo las cuentas propias (correos tuyos) o las que ya tienen el correo conectado
 function puedeVerCorreos(cuenta, correoVinculado) {
@@ -188,6 +190,8 @@ function TarjetaCliente({
   onBorrarDefinitivo,
   onDeshacerCortado,
   onReubicar,
+  onMarcarPrincipal,
+  principalLibre,
 }) {
   const recordatorio = puestoCortado(puesto)
   const nombre = puesto.usuario?.nombre || 'Sin cliente'
@@ -195,6 +199,7 @@ function TarjetaCliente({
 
   const etiquetas = (
     <>
+      {puesto.es_principal ? <EtiquetaPrincipal /> : null}
       {esComboPuesto(puesto, cuentas) ? (
         <span className="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide bg-purple-500/20 text-purple-300 border border-purple-500/30">
           Combo
@@ -282,12 +287,100 @@ function TarjetaCliente({
           items={[
             { label: 'Editar PIN, precio y fecha', icono: Pencil, onClick: () => onEditarPuesto(cuenta, puesto) },
             { label: 'Reubicar a otra cuenta', icono: ArrowRightLeft, onClick: () => onReubicar(cuenta, puesto) },
+            {
+              label: 'Está en el perfil principal',
+              icono: Crown,
+              oculto: !principalLibre || puesto.es_principal,
+              onClick: () => onMarcarPrincipal(cuenta, puesto),
+            },
             { separador: true },
             { label: 'Cortar (marcar para quitar)', icono: Scissors, peligro: true, onClick: () => onCortar({ cuenta, puesto }) },
             { label: 'Quitar de la cuenta', icono: Trash2, peligro: true, onClick: () => onQuitar(cuenta, puesto) },
           ]}
         />
       </div>
+    </div>
+  )
+}
+
+function EtiquetaPrincipal() {
+  return (
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide bg-amber-500/15 text-amber-300 border border-amber-500/30">
+      <Crown className="h-3 w-3" />
+      Principal
+    </span>
+  )
+}
+
+// El perfil principal sin cliente: el perfil y su PIN siguen ahí
+function PerfilPrincipalLibre({ cuenta, hayCupo, inhabilitada, onAsignar, onGuardarPin }) {
+  const [editando, setEditando] = useState(false)
+  const [pin, setPin] = useState(cuenta.pin_principal || '')
+  const [guardando, setGuardando] = useState(false)
+  const sinPin = !cuenta.pin_principal
+
+  async function guardar(e) {
+    e.preventDefault()
+    if (!pin.trim()) return
+    setGuardando(true)
+    const ok = await onGuardarPin(cuenta, pin.trim())
+    setGuardando(false)
+    if (ok) setEditando(false)
+  }
+
+  return (
+    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <EtiquetaPrincipal />
+        {editando ? (
+          <form onSubmit={guardar} className="flex items-center gap-2">
+            <input
+              autoFocus
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="PIN"
+              inputMode="numeric"
+              className="w-24 rounded-lg bg-gray-900 border border-gray-600 px-2 py-1 text-sm font-mono text-white"
+            />
+            <Button size="sm" type="submit" disabled={guardando || !pin.trim()}>
+              {guardando ? 'Guardando…' : 'Guardar'}
+            </Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => setEditando(false)}>
+              Cancelar
+            </Button>
+          </form>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-sm">
+            <span className="text-gray-400">PIN</span>
+            {sinPin ? (
+              <span className="text-amber-300">falta ponerlo</span>
+            ) : (
+              <span className="font-mono text-gray-200">{cuenta.pin_principal}</span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setPin(cuenta.pin_principal || '')
+                setEditando(true)
+              }}
+              className="p-1 rounded text-gray-500 hover:text-white"
+              title="Cambiar el PIN del perfil principal"
+              aria-label="Cambiar el PIN del perfil principal"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        )}
+        <span className="text-sm text-gray-400">
+          {hayCupo ? 'Libre' : 'Si un cliente está en este perfil, márcalo en su ⋯'}
+        </span>
+      </div>
+      {hayCupo && !inhabilitada ? (
+        <Button size="sm" variant="secondary" onClick={() => onAsignar(cuenta, { principal: true })}>
+          <UserPlus className="h-3.5 w-3.5" />
+          Asignar aquí
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -315,6 +408,8 @@ const CuentaFila = memo(function CuentaFila({
   onBorrarDefinitivo,
   onDeshacerCortado,
   onReubicar,
+  onMarcarPrincipal,
+  onGuardarPinPrincipal,
   seleccionada,
   puestoSeleccionadoId,
 }) {
@@ -322,6 +417,11 @@ const CuentaFila = memo(function CuentaFila({
   const inhabilitada = cuentaInhabilitada(cuenta)
   const libres = Math.max(0, (Number(cuenta.max_puestos) || 5) - (Number(cuenta.ocupados ?? puestos.length) || 0))
   const verCorreos = puedeVerCorreos(cuenta, correoVinculado)
+  // El perfil principal va siempre primero; el resto, en el orden en que llegaron
+  const principal = puestos.find(puestoPrincipalActivo)
+  const resto = principal ? puestos.filter((p) => p !== principal) : puestos
+  const ordenados = principal ? [principal, ...resto] : puestos
+  const libresNormales = principal ? libres : Math.max(0, libres - 1)
 
   function alTocarFila(e) {
     // Los botones, menús y el correo/contraseña no despliegan ni cierran la cuenta
@@ -429,10 +529,16 @@ const CuentaFila = memo(function CuentaFila({
 
       {expanded ? (
         <div className="bg-gray-900/50 border-t border-gray-700/70 px-3 sm:px-4 lg:pl-12 py-3 space-y-2">
-          {puestos.length === 0 && libres === 0 ? (
-            <p className="text-sm text-gray-500">Esta cuenta no tiene clientes asignados</p>
+          {!principal ? (
+            <PerfilPrincipalLibre
+              cuenta={cuenta}
+              hayCupo={libres > 0}
+              inhabilitada={inhabilitada}
+              onAsignar={onAsignar}
+              onGuardarPin={onGuardarPinPrincipal}
+            />
           ) : null}
-          {puestos.map((puesto, index) => (
+          {ordenados.map((puesto, index) => (
             <TarjetaCliente
               key={puesto.id || index}
               cuenta={cuenta}
@@ -447,12 +553,15 @@ const CuentaFila = memo(function CuentaFila({
               onBorrarDefinitivo={onBorrarDefinitivo}
               onDeshacerCortado={onDeshacerCortado}
               onReubicar={onReubicar}
+              onMarcarPrincipal={onMarcarPrincipal}
+              principalLibre={!principal}
             />
           ))}
-          {libres > 0 && !inhabilitada ? (
+          {libresNormales > 0 && !inhabilitada ? (
             <div className="rounded-xl border border-dashed border-gray-600 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm text-gray-400">
-                {libres} puesto{libres === 1 ? '' : 's'} libre{libres === 1 ? '' : 's'}
+                {libresNormales} puesto{libresNormales === 1 ? '' : 's'} libre{libresNormales === 1 ? '' : 's'}
+                {!principal ? ' (además del principal)' : ''}
               </span>
               <Button size="sm" onClick={() => onAsignar(cuenta)}>
                 <UserPlus className="h-3.5 w-3.5" />

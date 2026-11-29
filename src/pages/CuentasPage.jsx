@@ -18,6 +18,7 @@ import { correoConectado } from '../components/correos/VisorCorreos'
 import { registrarError } from '../lib/errorLog'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import { cuentaInhabilitada, puestosDe } from '../lib/cuentaEstado'
+import { ordenarPuestos } from '../lib/perfilPrincipal'
 import { filtrarCuentasTabla, seccionesPorPlataforma } from '../lib/agruparCuentas'
 import { rutaCuentaDestino } from '../lib/rutaCuenta'
 import { useDeudas } from '../lib/deudas'
@@ -138,6 +139,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
   const [cuentas, setCuentas] = useState([])
   const [puestoCuenta, setPuestoCuenta] = useState(null)
   const [puestoEditando, setPuestoEditando] = useState(null)
+  const [asignarPrincipal, setAsignarPrincipal] = useState(false)
   const [expandedIds, setExpandedIds] = useState(() => new Set())
   const [isCuentaModalOpen, setIsCuentaModalOpen] = useState(false)
   const [cuentaEditando, setCuentaEditando] = useState(null)
@@ -377,15 +379,37 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
     setIsCuentaModalOpen(true)
   }, [])
 
-  const abrirAsignar = useCallback((cuenta) => {
+  const abrirAsignar = useCallback((cuenta, opciones) => {
     setPuestoEditando(null)
+    setAsignarPrincipal(!!opciones?.principal)
     setPuestoCuenta(cuenta)
   }, [])
 
   const abrirEditarPuesto = useCallback((cuenta, puesto) => {
+    setAsignarPrincipal(false)
     setPuestoCuenta(cuenta)
     setPuestoEditando(puesto)
   }, [])
+
+  const marcarPrincipal = useCallback(async (cuenta, puesto) => {
+    if (!cuenta?.id || !puesto?.id) return
+    const { error } = await request(`/cuentas/${cuenta.id}/puestos/${puesto.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ es_principal: true }),
+    })
+    if (!error) await cargarCuentas()
+  }, [request, cargarCuentas])
+
+  const guardarPinPrincipal = useCallback(async (cuenta, pin) => {
+    if (!cuenta?.id) return false
+    const { error } = await request(`/cuentas/${cuenta.id}/pin-principal`, {
+      method: 'PATCH',
+      body: JSON.stringify({ pin_principal: pin }),
+    })
+    if (error) return false
+    await cargarCuentas()
+    return true
+  }, [request, cargarCuentas])
 
   const onClienteCreado = useCallback((cliente) => {
     if (!cliente?.id) return
@@ -521,7 +545,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
         ...seccion,
         filas: seccion.cuentas.map((cuenta) => ({
           cuenta,
-          puestos: puestosDe(cuenta),
+          puestos: ordenarPuestos(puestosDe(cuenta)),
           expanded: !!(
             clienteId
             || usuarioQuery
@@ -675,6 +699,8 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
                     onBorrarDefinitivo={borrarDefinitivo}
                     onDeshacerCortado={deshacerCortado}
                     onReubicar={handleReubicar}
+                    onMarcarPrincipal={marcarPrincipal}
+                    onGuardarPinPrincipal={guardarPinPrincipal}
                     seleccionada={
                       cuentaEditando?.id === cuenta.id
                       || puestoCuenta?.id === cuenta.id
@@ -699,6 +725,7 @@ export default function CuentasPage({ soloInhabilitadas = false }) {
         onSubmit={guardarPuesto}
         cuenta={puestoCuenta}
         puesto={puestoEditando}
+        principal={asignarPrincipal}
         clientesPrecargados={clientes}
         onClienteCreado={onClienteCreado}
         deudas={deudas}

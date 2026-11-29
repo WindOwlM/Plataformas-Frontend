@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { Plus } from 'lucide-react'
+import { Crown, Plus } from 'lucide-react'
 import { useApi } from '../../hooks/useApi'
 import InputField from '../ui/InputField'
 import AutocompleteField, {
@@ -12,6 +12,7 @@ import Button from '../ui/Button'
 import Modal from '../ui/Modal'
 import { fieldClass } from '../ui/fieldStyles'
 import { maxPuestosDe } from '../../lib/cuentaEstado'
+import { ordenarPuestos } from '../../lib/perfilPrincipal'
 import { puestoCortado, puestoPorCortar } from '../../lib/vencimientos'
 import ClienteQuickCreate from './ClienteQuickCreate'
 
@@ -31,6 +32,7 @@ export default function CuentaModal({
   const [precioCosto, setPrecioCosto] = useState('')
   const [fechaVencimiento, setFechaVencimiento] = useState('')
   const [notas, setNotas] = useState('')
+  const [pinPrincipal, setPinPrincipal] = useState('')
   const [puestos, setPuestos] = useState([
     { id_usuario: '', pin: '', vencimiento_usuario: '', es_combo: false, valor_venta: '' },
   ])
@@ -54,10 +56,12 @@ export default function CuentaModal({
         setFechaVencimiento(cuenta.fecha_vencimiento || '')
         setNotas(cuenta.notas || '')
         setContrasena(cuenta.contrasena || '')
-        const puestosExistentes = cuenta.usuario_cuenta || cuenta.usuarios_cuenta || []
+        setPinPrincipal(cuenta.pin_principal || '')
+        const puestosExistentes = ordenarPuestos(cuenta.usuario_cuenta || cuenta.usuarios_cuenta || [])
         if (puestosExistentes.length > 0) {
           setPuestos(puestosExistentes.map((p) => ({
             id: p.id,
+            es_principal: !!p.es_principal,
             id_usuario: p.id_usuario || '',
             pin: p.pin || '',
             vencimiento_usuario: p.vencimiento_usuario || '',
@@ -78,6 +82,7 @@ export default function CuentaModal({
         setPrecioCosto('')
         setFechaVencimiento('')
         setNotas('')
+        setPinPrincipal('')
         setPuestos([{ id_usuario: '', pin: '', vencimiento_usuario: '', es_combo: false, valor_venta: '', notas: '' }])
       }
     }
@@ -142,6 +147,12 @@ export default function CuentaModal({
     )
   }
 
+  // Solo un cliente puede estar en el perfil principal
+  function marcarPrincipal(index, activo) {
+    setPuestos((prev) => prev.map((p, i) => ({ ...p, es_principal: i === index ? activo : activo ? false : p.es_principal })))
+    if (activo && !pinPrincipal.trim() && puestos[index]?.pin) setPinPrincipal(puestos[index].pin)
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!correo.trim()) return
@@ -152,7 +163,8 @@ export default function CuentaModal({
       ...(p.id ? { id: p.id } : {}),
       id_cuenta: cuenta?.id || null,
       id_usuario: p.id_usuario || null,
-      pin: p.pin || null,
+      es_principal: !!p.es_principal,
+      pin: (p.es_principal && pinPrincipal.trim()) || p.pin || null,
       vencimiento_usuario: p.vencimiento_usuario || null,
       es_combo: p.es_combo || false,
       valor_venta: parseFloat(p.valor_venta) || 0,
@@ -170,6 +182,7 @@ export default function CuentaModal({
       notas: notas || null,
       puestos: puestosPayload,
     }
+    if (pinPrincipal.trim()) cuentaData.pin_principal = pinPrincipal.trim()
 
     if (contrasena.trim()) {
       cuentaData.contrasena = contrasena.trim()
@@ -265,6 +278,20 @@ export default function CuentaModal({
               onChange={(e) => setNotas(e.target.value)}
             />
           </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <InputField
+              id="pin-principal"
+              label="PIN del perfil principal *"
+              placeholder="PIN del primer perfil"
+              value={pinPrincipal}
+              onChange={(e) => setPinPrincipal(e.target.value)}
+              required={!esEdicion || !!cuenta?.pin_principal}
+            />
+            <p className="md:col-span-2 self-end text-xs text-gray-500 pb-2">
+              El primer perfil de la cuenta siempre existe, aunque no lo use ningún cliente. Su PIN queda guardado aquí.
+            </p>
+          </div>
         </section>
 
         <section className="rounded-xl border border-gray-700 bg-gray-900/40 p-4">
@@ -292,6 +319,12 @@ export default function CuentaModal({
               >
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-sm font-medium text-gray-300">
+                    {puesto.es_principal ? (
+                      <span className="mr-2 inline-flex items-center gap-1 text-amber-300">
+                        <Crown className="h-3.5 w-3.5" />
+                        Perfil principal ·
+                      </span>
+                    ) : null}
                     Puesto #{index + 1}
                     {String(puesto.estado || '').toLowerCase() === 'cortado' ? (
                       <span className="ml-2 text-xs text-red-300">Quitar del perfil</span>
@@ -332,10 +365,14 @@ export default function CuentaModal({
                   </div>
                   <InputField
                     id={`pin-${index}`}
-                    label="PIN / Clave"
+                    label={puesto.es_principal ? 'PIN (el del principal)' : 'PIN / Clave'}
                     placeholder="PIN del perfil"
-                    value={puesto.pin}
-                    onChange={(e) => actualizarPuesto(index, 'pin', e.target.value)}
+                    value={puesto.es_principal ? pinPrincipal : puesto.pin}
+                    onChange={(e) =>
+                      puesto.es_principal
+                        ? setPinPrincipal(e.target.value)
+                        : actualizarPuesto(index, 'pin', e.target.value)
+                    }
                   />
                   <div>
                     <label className="block text-sm font-medium text-gray-300 mb-2">Vence el</label>
@@ -375,6 +412,17 @@ export default function CuentaModal({
                   />
                   <span className="text-xs text-gray-400">Es combo (múltiples servicios)</span>
                 </label>
+                {String(puesto.estado || '').toLowerCase() !== 'cortado' ? (
+                  <label className="flex items-center gap-2 cursor-pointer mt-2">
+                    <input
+                      type="checkbox"
+                      checked={!!puesto.es_principal}
+                      onChange={(e) => marcarPrincipal(index, e.target.checked)}
+                      className="rounded bg-gray-700 border-gray-600 text-amber-500 focus:ring-amber-500"
+                    />
+                    <span className="text-xs text-gray-400">Este cliente está en el perfil principal</span>
+                  </label>
+                ) : null}
               </div>
             ))}
           </div>

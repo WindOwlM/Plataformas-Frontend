@@ -23,6 +23,7 @@ export default function PuestoModal({
   onSubmit,
   cuenta,
   puesto,
+  principal = false,
   clientesPrecargados,
   onClienteCreado,
   deudas,
@@ -67,7 +68,8 @@ export default function PuestoModal({
         setExtras([])
       } else {
         setIdUsuario('')
-        setPin('')
+        // En el perfil principal el PIN ya existe: viene puesto
+        setPin(principal ? cuenta?.pin_principal || '' : '')
         setVencimiento('')
         setValorVenta('')
         setNotas('')
@@ -75,7 +77,7 @@ export default function PuestoModal({
         setExtras([])
       }
     }
-  }, [isOpen, puesto])
+  }, [isOpen, puesto, principal, cuenta])
 
   async function cargarClientes() {
     if (clientesPrecargados?.length) {
@@ -180,6 +182,7 @@ export default function PuestoModal({
       valor_venta: parseFloat(valorVenta) || 0,
       notas: notas.trim() || null,
     }
+    if (principal && !esEdicion) puestoData.es_principal = true
 
     if (puesto?.id || idGuardado) {
       puestoData.id = puesto?.id || idGuardado
@@ -213,7 +216,7 @@ export default function PuestoModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={esEdicion ? 'Editar asignación' : 'Asignar cliente'}
+      title={esEdicion ? 'Editar asignación' : principal ? 'Asignar al perfil principal' : 'Asignar cliente'}
       subtitle={cuenta?.correo ? `Cuenta: ${cuenta.correo}` : ''}
       maxWidth={esCombo ? 'max-w-xl' : 'max-w-md'}
     >
@@ -242,7 +245,7 @@ export default function PuestoModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <InputField
             id="pin"
-            label="PIN / Clave"
+            label={principal || puesto?.es_principal ? 'PIN del perfil principal' : 'PIN / Clave'}
             placeholder="PIN del perfil"
             value={pin}
             onChange={(e) => setPin(e.target.value)}
