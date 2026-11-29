@@ -4,7 +4,7 @@ import { Clock, CalendarClock, CircleAlert, Copy, ExternalLink, Loader2, Message
 import { useApi } from '../../hooks/useApi'
 import StatCard from './StatCard'
 import Button from '../ui/Button'
-import { bucketMeta, enlaceWhatsApp, formatFecha, mensajeCuentasProveedor, mensajeRecordatorioHoy } from '../../lib/vencimientos'
+import { abrirWhatsApp as abrirEnlaceWhatsApp, bucketMeta, enlaceWhatsApp, formatFecha, mensajeCuentasProveedor, mensajeRecordatorioHoy } from '../../lib/vencimientos'
 import { claseFila } from '../../lib/filaSeleccion'
 import { clavePlataforma } from '../../lib/agruparCuentas'
 import RenovarModal from './RenovarModal'
@@ -65,8 +65,7 @@ const ItemRow = memo(function ItemRow({ item, onRenovar, onVerCuenta, selecciona
 
   function abrirWhatsApp() {
     const enlace = enlaceWhatsApp(item.telefono, mensajeRecordatorioHoy(item))
-    // Siempre la misma pestaña: WhatsApp Web solo permite una abierta a la vez
-    if (enlace) window.open(enlace, 'whatsapp-plataformas')
+    abrirEnlaceWhatsApp(enlace)
   }
 
   return (

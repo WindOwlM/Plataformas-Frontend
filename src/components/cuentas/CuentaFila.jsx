@@ -23,7 +23,7 @@ import EtiquetaSaldo from '../ui/EtiquetaSaldo'
 import { claseFila } from '../../lib/filaSeleccion'
 import { cuentaInhabilitada, cuentaLlena } from '../../lib/cuentaEstado'
 import { esComboPuesto } from '../../lib/agruparCuentas'
-import { enlaceWhatsApp, formatSaldo, mensajeDatosCuenta, puestoCortado, resumenCorte } from '../../lib/vencimientos'
+import { abrirWhatsApp, enlaceWhatsApp, formatSaldo, mensajeDatosCuenta, puestoCortado, resumenCorte } from '../../lib/vencimientos'
 
 // Solo las cuentas propias (correos tuyos) o las que ya tienen el correo conectado
 function puedeVerCorreos(cuenta, correoVinculado) {
@@ -276,7 +276,7 @@ function TarjetaCliente({
       <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 xl:justify-end">
         <BotonCopiarDatos cuenta={cuenta} puesto={puesto} />
         {enlace ? (
-          <Button size="sm" variant="success" onClick={() => window.open(enlace, 'whatsapp-plataformas')}>
+          <Button size="sm" variant="success" onClick={() => abrirWhatsApp(enlace)}>
             <MessageCircle className="h-3.5 w-3.5" />
             WhatsApp
           </Button>

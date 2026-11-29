@@ -146,18 +146,18 @@ export function numeroWhatsApp(telefono) {
   return digitos
 }
 
-const esCelular = () =>
-  typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-
 // Enlace que abre el chat del cliente con el mensaje ya escrito (no lo envía).
-// En el celular abre la app; en el computador va directo a WhatsApp Web.
+// whatsapp:// abre la app instalada (escritorio o celular), no WhatsApp Web.
 export function enlaceWhatsApp(telefono, mensaje) {
   const numero = numeroWhatsApp(telefono)
   if (!numero) return ''
   const texto = encodeURIComponent(mensaje || '')
-  return esCelular()
-    ? `https://wa.me/${numero}?text=${texto}`
-    : `https://web.whatsapp.com/send?phone=${numero}&text=${texto}`
+  return `whatsapp://send?phone=${numero}&text=${texto}`
+}
+
+// Un enlace whatsapp:// no cambia de página: lo recibe la app, sin abrir pestañas vacías.
+export function abrirWhatsApp(enlace) {
+  if (enlace) window.location.href = enlace
 }
 
 export function fechaCorteTexto(key) {
