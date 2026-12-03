@@ -150,7 +150,8 @@ export default function CuentaModal({
   // Solo un cliente puede estar en el perfil principal
   function marcarPrincipal(index, activo) {
     setPuestos((prev) => prev.map((p, i) => ({ ...p, es_principal: i === index ? activo : activo ? false : p.es_principal })))
-    if (activo && !pinPrincipal.trim() && puestos[index]?.pin) setPinPrincipal(puestos[index].pin)
+    // El PIN del cliente manda: el perfil principal toma el PIN que ya tenía el cliente
+    if (activo && puestos[index]?.pin?.trim()) setPinPrincipal(puestos[index].pin.trim())
   }
 
   async function handleSubmit(e) {
@@ -365,7 +366,7 @@ export default function CuentaModal({
                   </div>
                   <InputField
                     id={`pin-${index}`}
-                    label={puesto.es_principal ? 'PIN (el del principal)' : 'PIN / Clave'}
+                    label={puesto.es_principal ? 'PIN (también del principal)' : 'PIN / Clave'}
                     placeholder="PIN del perfil"
                     value={puesto.es_principal ? pinPrincipal : puesto.pin}
                     onChange={(e) =>
