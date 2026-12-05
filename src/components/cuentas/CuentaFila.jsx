@@ -485,6 +485,14 @@ const CuentaFila = memo(function CuentaFila({
             <span className="text-gray-600">·</span>
             <span>{cuenta.proveedor?.nombre_prov || 'Sin proveedor'}</span>
             <span className="text-gray-600">·</span>
+            {cuenta.notas?.trim() ? (
+              <>
+                <span className="text-amber-200/90 whitespace-pre-wrap break-words" title="Notas de la cuenta">
+                  {cuenta.notas.trim()}
+                </span>
+                <span className="text-gray-600">·</span>
+              </>
+            ) : null}
             <span className="tabular-nums">
               {cuenta.precio_costo != null ? `${formatSaldo(cuenta.precio_costo)}/mes` : 'Sin costo'}
             </span>
