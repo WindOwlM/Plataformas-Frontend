@@ -14,18 +14,25 @@ export default function CatalogModal({
   placeholder,
   nameKey,
   withMaxPuestos = false,
+  withPrecios = false,
 }) {
   const [nombre, setNombre] = useState('')
   const [maxPuestos, setMaxPuestos] = useState(5)
+  const [precioSola, setPrecioSola] = useState('')
+  const [precioCombo, setPrecioCombo] = useState('')
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     if (item) {
       setNombre(item[nameKey] || '')
       setMaxPuestos(item.max_puestos || 5)
+      setPrecioSola(item.precio_sola ?? '')
+      setPrecioCombo(item.precio_combo ?? '')
     } else {
       setNombre('')
       setMaxPuestos(5)
+      setPrecioSola('')
+      setPrecioCombo('')
     }
   }, [item, isOpen, nameKey])
 
@@ -36,8 +43,14 @@ export default function CatalogModal({
     setIsLoading(true)
     const payload = { [nameKey]: nombre.trim() }
     if (withMaxPuestos) payload.max_puestos = Number(maxPuestos) || 5
-    await onSubmit(payload)
+    if (withPrecios) {
+      payload.precio_sola = precioSola === '' ? null : Number(precioSola)
+      payload.precio_combo = precioCombo === '' ? null : Number(precioCombo)
+    }
+    const ok = await onSubmit(payload)
     setIsLoading(false)
+    // Si falló (por ejemplo faltan columnas en la BD) el formulario queda abierto
+    if (ok === false) return
     setNombre('')
     onClose()
   }
@@ -66,6 +79,33 @@ export default function CatalogModal({
             value={maxPuestos}
             onChange={(e) => setMaxPuestos(e.target.value)}
           />
+        )}
+        {withPrecios && (
+          <div>
+            <div className="grid grid-cols-2 gap-3">
+              <InputField
+                id="precio_sola"
+                label="Precio sola"
+                type="number"
+                min="0"
+                placeholder="Ej: 15000"
+                value={precioSola}
+                onChange={(e) => setPrecioSola(e.target.value)}
+              />
+              <InputField
+                id="precio_combo"
+                label="Precio en combo"
+                type="number"
+                min="0"
+                placeholder="Ej: 12000"
+                value={precioCombo}
+                onChange={(e) => setPrecioCombo(e.target.value)}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              Se ponen solos al asignar un cliente (puedes cambiarlos ahí). Déjalos vacíos si no quieres precio por defecto.
+            </p>
+          </div>
         )}
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1">

@@ -10,6 +10,16 @@ import ClienteQuickCreate from './ClienteQuickCreate'
 import { cuentaNoAsignable, etiquetaOpcionCuenta, ordenarCuentasPorCupo } from '../../lib/cuentaEstado'
 import { errorPago, pagoInicial, pagoParaEnviar } from '../../lib/pagos'
 import PagoRenovacion from './PagoRenovacion'
+import { fechaHoy, sumarDias } from '../../lib/vencimientos'
+
+// Precio por defecto de una plataforma (Catálogos → Plataformas).
+// En combo usa el precio de combo; si no tiene, el de sola. null = sin precio.
+function precioPlataforma(plataformas, idPlataforma, combo) {
+  const plat = plataformas.find((p) => String(p.id) === String(idPlataforma))
+  if (!plat) return null
+  const valor = combo ? plat.precio_combo ?? plat.precio_sola : plat.precio_sola
+  return valor == null ? null : String(valor)
+}
 
 let extraSeq = 0
 function extraKey() {
@@ -44,14 +54,23 @@ export default function PuestoModal({
   const [error, setError] = useState('')
   const { request } = useApi()
   const cuentasCargadas = useRef(new Set())
+  // Si el usuario escribe el precio a mano, ya no se cambia solo
+  const precioManual = useRef(false)
 
   const esEdicion = !!(puesto?.id || idGuardado)
 
   useEffect(() => {
     if (isOpen) {
       cargarClientes()
+      precioManual.current = false
       request('/catalogos/plataformas', { silent: true }).then(({ data }) => {
-        if (data) setPlataformas(data)
+        if (!data) return
+        setPlataformas(data)
+        // Venta nueva: trae el precio de la plataforma vendida sola
+        if (!puesto && !precioManual.current) {
+          const precio = precioPlataforma(data, cuenta?.id_plataforma, false)
+          if (precio != null) setValorVenta(precio)
+        }
       })
       cuentasCargadas.current = new Set()
       setCuentasPorPlat({})
@@ -70,7 +89,8 @@ export default function PuestoModal({
         setIdUsuario('')
         // En el perfil principal el PIN ya existe: viene puesto
         setPin(principal ? cuenta?.pin_principal || '' : '')
-        setVencimiento('')
+        // Venta nueva: vence en 30 días calendario
+        setVencimiento(sumarDias(fechaHoy(), 30))
         setValorVenta('')
         setNotas('')
         setEsCombo(false)
@@ -267,7 +287,10 @@ export default function PuestoModal({
           type="number"
           placeholder="0.00"
           value={valorVenta}
-          onChange={(e) => setValorVenta(e.target.value)}
+          onChange={(e) => {
+            precioManual.current = true
+            setValorVenta(e.target.value)
+          }}
         />
 
         <div>
@@ -290,6 +313,11 @@ export default function PuestoModal({
               const on = e.target.checked
               setEsCombo(on)
               if (!on) setExtras([])
+              // Al volverse combo (o dejar de serlo) cambia al precio que corresponde
+              if (!esEdicion && !precioManual.current) {
+                const precio = precioPlataforma(plataformas, cuenta?.id_plataforma, on)
+                if (precio != null) setValorVenta(precio)
+              }
             }}
             className="rounded bg-gray-700 border-gray-600 text-indigo-600 focus:ring-indigo-500"
           />
@@ -323,7 +351,13 @@ export default function PuestoModal({
                         value={linea.id_plataforma}
                         onChange={(e) => {
                           const idPlataforma = e.target.value
-                          actualizarExtra(linea.key, { id_plataforma: idPlataforma, id_cuenta: '' })
+                          const precio = precioPlataforma(plataformas, idPlataforma, true)
+                          actualizarExtra(linea.key, {
+                            id_plataforma: idPlataforma,
+                            id_cuenta: '',
+                            // Precio de combo de esa plataforma (si tiene)
+                            ...(precio != null ? { valor_venta: precio } : {}),
+                          })
                           cargarCuentasPlat(idPlataforma)
                         }}
                         className={fieldClass}

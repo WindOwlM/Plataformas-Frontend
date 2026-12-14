@@ -3,7 +3,8 @@ import { useApi } from '../../hooks/useApi'
 import Button from '../ui/Button'
 import Modal from '../ui/Modal'
 import { fieldClass } from '../ui/fieldStyles'
-import { fechaHoy, formatFecha, puestoCortado, sumarDias } from '../../lib/vencimientos'
+import { fechaHoy, fechaRenovacion, formatFecha, puestoCortado, sumarDias, sumarMeses } from '../../lib/vencimientos'
+import CasillaTodos from '../ui/CasillaTodos'
 import { errorPago, pagoInicial, pagoParaEnviar } from '../../lib/pagos'
 import PagoRenovacion from './PagoRenovacion'
 
@@ -32,7 +33,8 @@ export default function RenovarClienteModal({ isOpen, onClose, onSaved, cliente,
         correo: puesto.cuenta?.correo || '—',
         valor: Number(puesto.valor_venta) || 0,
         fechaActual: actual,
-        fechaNueva: actual ? sumarDias(actual, 30) : sumarDias(fechaHoy(), 30),
+        // Mismo día del mes siguiente (10 → 10)
+        fechaNueva: fechaRenovacion(actual),
         incluida: true,
       }
     })
@@ -102,8 +104,16 @@ export default function RenovarClienteModal({ isOpen, onClose, onSaved, cliente,
         ) : (
           <>
             <p className="text-sm text-gray-400">
-              Confirma cuáles cuentas renovar y la fecha de cada una. Por defecto se suma +30 días a la fecha actual.
+              Confirma cuáles cuentas renovar y la fecha de cada una. Por defecto queda el mismo día del mes siguiente.
             </p>
+
+            {lineas.length > 1 ? (
+              <CasillaTodos
+                total={lineas.length}
+                marcadas={seleccionadas.length}
+                onChange={(todas) => setLineas((prev) => prev.map((l) => ({ ...l, incluida: todas })))}
+              />
+            ) : null}
 
             <div className="rounded-xl border border-gray-700 divide-y divide-gray-700 overflow-hidden">
               {lineas.map((linea) => (
@@ -156,13 +166,13 @@ export default function RenovarClienteModal({ isOpen, onClose, onSaved, cliente,
                             setLineas((prev) =>
                               prev.map((l) =>
                                 l.id_puesto === linea.id_puesto
-                                  ? { ...l, fechaNueva: sumarDias(l.fechaNueva || l.fechaActual, 30) }
+                                  ? { ...l, fechaNueva: sumarMeses(l.fechaNueva || l.fechaActual, 1) }
                                   : l
                               )
                             )
                           }}
                         >
-                          +30 días
+                          +1 mes
                         </Button>
                         <Button
                           type="button"

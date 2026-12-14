@@ -4,6 +4,7 @@ import { useApi } from '../../hooks/useApi'
 import CatalogModal from './CatalogModal'
 import Button from '../ui/Button'
 import { claseFila } from '../../lib/filaSeleccion'
+import { formatSaldo } from '../../lib/vencimientos'
 
 export default function PlataformasList() {
   const [plataformas, setPlataformas] = useState([])
@@ -28,6 +29,7 @@ export default function PlataformasList() {
     if (data && !error) {
       setPlataformas([...plataformas, data.plataforma || data])
     }
+    return !error
   }
 
   async function actualizarPlataforma(payload) {
@@ -41,6 +43,7 @@ export default function PlataformasList() {
       ))
       setPlataformaEditando(null)
     }
+    return !error
   }
 
   function handleCloseModal() {
@@ -83,6 +86,8 @@ export default function PlataformasList() {
                 {p.nombre_plat}
                 <span className="ml-2 text-xs text-gray-500">
                   {p.max_puestos || 5} puestos
+                  {p.precio_sola != null ? ` · Sola ${formatSaldo(p.precio_sola)}` : ''}
+                  {p.precio_combo != null ? ` · Combo ${formatSaldo(p.precio_combo)}` : ''}
                 </span>
               </span>
               <button
@@ -112,6 +117,7 @@ export default function PlataformasList() {
         placeholder="Ej: Netflix, Disney+, HBO Max..."
         nameKey="nombre_plat"
         withMaxPuestos
+        withPrecios
       />
     </div>
   )

@@ -32,6 +32,26 @@ export function sumarDias(key, days) {
   return `${y}-${m}-${d}`
 }
 
+// Mismo día del mes siguiente: 10 dic → 10 ene. Si ese mes no tiene ese día
+// (31 → febrero) queda el último día del mes.
+export function sumarMeses(key, meses = 1) {
+  const base = parseFechaLocal(key) || parseFechaLocal(fechaHoy())
+  const dia = base.getDate()
+  const destino = new Date(base.getFullYear(), base.getMonth() + Number(meses), 1)
+  const ultimoDia = new Date(destino.getFullYear(), destino.getMonth() + 1, 0).getDate()
+  destino.setDate(Math.min(dia, ultimoDia))
+  const y = destino.getFullYear()
+  const m = String(destino.getMonth() + 1).padStart(2, '0')
+  const d = String(destino.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+// Fecha nueva al renovar: el mismo día del mes siguiente a la fecha que tenía.
+// Sin fecha anterior se cuenta como venta nueva: hoy + 30 días.
+export function fechaRenovacion(actual) {
+  return actual ? sumarMeses(actual, 1) : sumarDias(fechaHoy(), 30)
+}
+
 export const bucketMeta = {
   manana: {
     title: 'Vence mañana',
@@ -57,14 +77,14 @@ export function mensajeRecordatorioHoy(item) {
   const cuentas = []
   const vistos = new Set()
 
-  function agregar(plataforma, correo, valor, id) {
+  function agregar(plataforma, correo, valor, id, notas) {
     const plat = String(plataforma || '').trim()
     const mail = String(correo || '').trim()
     if (!plat || !mail) return
     const clave = id || `${plat.toLowerCase()}|${mail.toLowerCase()}`
     if (vistos.has(clave)) return
     vistos.add(clave)
-    cuentas.push({ plat, mail, valor: Number(valor) || 0 })
+    cuentas.push({ plat, mail, valor: Number(valor) || 0, notas: String(notas || '').trim() })
   }
 
   const filas = item?.tipo === 'combo'
@@ -77,20 +97,29 @@ export function mensajeRecordatorioHoy(item) {
         fila.plataforma,
         fila.correo || (fila.por_ubicar ? 'Por ubicar' : ''),
         fila.valor ?? fila.valor_venta,
-        fila.id_puesto || fila.id_por_ubicar
+        fila.id_puesto || fila.id_por_ubicar,
+        fila.notas
       )
     }
   } else if (item?.tipo === 'por_ubicar') {
     const plat = String(item?.plataforma || '').trim()
     const mail = String(item?.correo || '').trim()
     if (plat) {
-      cuentas.push({ plat, mail: mail || 'Por ubicar', valor: Number(item?.valor) || 0 })
+      cuentas.push({
+        plat,
+        mail: mail || 'Por ubicar',
+        valor: Number(item?.valor) || 0,
+        notas: String(item?.notas || '').trim(),
+      })
     }
   } else {
-    agregar(item?.plataforma, item?.correo || item?.nombre, item?.valor)
+    agregar(item?.plataforma, item?.correo || item?.nombre, item?.valor, null, item?.notas)
   }
 
-  const bloqueCuentas = cuentas.map((c) => `${c.plat}:\n${c.mail}`).join('\n')
+  // Las notas del cliente van debajo del correo de cada cuenta
+  const bloqueCuentas = cuentas
+    .map((c) => `${c.plat}:\n${c.mail}${c.notas ? `\nNota: ${c.notas}` : ''}`)
+    .join('\n')
   const saldo = cuentas.reduce((suma, c) => suma + c.valor, 0)
 
   return `Estimado cliente

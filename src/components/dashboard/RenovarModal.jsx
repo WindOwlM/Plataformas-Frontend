@@ -4,7 +4,8 @@ import { useApi } from '../../hooks/useApi'
 import Button from '../ui/Button'
 import Modal from '../ui/Modal'
 import { fieldClass } from '../ui/fieldStyles'
-import { fechaHoy, formatFecha, sumarDias } from '../../lib/vencimientos'
+import { fechaHoy, fechaRenovacion, formatFecha, sumarDias, sumarMeses } from '../../lib/vencimientos'
+import CasillaTodos from '../ui/CasillaTodos'
 import { cuentaNoAsignable, etiquetaOpcionCuenta, ordenarCuentasPorCupo } from '../../lib/cuentaEstado'
 import { errorPago, pagoInicial, pagoParaEnviar } from '../../lib/pagos'
 import PagoRenovacion from './PagoRenovacion'
@@ -27,8 +28,10 @@ function lineaDesdeAsignacion(asig) {
     pin: asig.pin || '',
     valor_venta: asig.valor ?? asig.valor_venta ?? '',
     fechaActual: actual,
-    vencimiento_usuario: actual ? sumarDias(actual, 30) : sumarDias(fechaHoy(), 30),
+    // Renovar = mismo día del mes siguiente (10 → 10)
+    vencimiento_usuario: fechaRenovacion(actual),
     correo: asig.correo || '',
+    incluir: true,
   }
 }
 
@@ -107,9 +110,9 @@ function FechaConAtajos({ value, onChange, actual }) {
           type="button"
           size="sm"
           variant="secondary"
-          onClick={() => onChange(sumarDias(value || actual, 30))}
+          onClick={() => onChange(sumarMeses(value || actual, 1))}
         >
-          +30 días
+          +1 mes
         </Button>
         <Button
           type="button"
@@ -217,6 +220,7 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
         valor_venta: '',
         vencimiento_usuario: sumarDias(fechaHoy(), 30),
         correo: '',
+        incluir: true,
       },
     ])
   }
@@ -225,7 +229,12 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
     setLineas((prev) => (prev.length <= 1 ? prev : prev.filter((l) => l.key !== key)))
   }
 
-  const lineasPago = esGrupo ? lineas.filter((l) => l.incluir) : lineas
+  // Con varias plataformas (o varias cuentas de un proveedor) cada una tiene su
+  // casilla: a veces el cliente no renueva el combo completo. Al editar
+  // plataformas no hay casillas: ahí se quitan con la papelera.
+  const usaCasillas = !editarPlataformas && (esGrupo || lineas.length > 1)
+  const elegidas = usaCasillas ? lineas.filter((l) => l.incluir) : lineas
+  const lineasPago = elegidas
   const montoSugerido = lineasPago.reduce((suma, l) => suma + (Number(l.valor_venta) || 0), 0)
 
   function datosPago() {
@@ -253,12 +262,11 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
       setErrorLocal(problemaPago)
       return
     }
+    if (elegidas.length === 0) {
+      setErrorLocal(esGrupo ? 'Marca al menos una cuenta para renovar.' : 'Marca al menos una plataforma para renovar.')
+      return
+    }
     if (esGrupo) {
-      const elegidas = lineas.filter((l) => l.incluir)
-      if (elegidas.length === 0) {
-        setErrorLocal('Marca al menos una cuenta para renovar.')
-        return
-      }
       if (elegidas.some((l) => !l.vencimiento_usuario)) {
         setErrorLocal('Cada cuenta marcada debe tener una fecha.')
         return
@@ -283,7 +291,7 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
       return
     }
 
-    const incompletaFecha = lineas.find((l) => !l.vencimiento_usuario)
+    const incompletaFecha = elegidas.find((l) => !l.vencimiento_usuario)
     if (incompletaFecha) {
       setErrorLocal('Cada cuenta debe tener una fecha.')
       return
@@ -292,17 +300,18 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
     setGuardando(true)
 
     if (esCuenta || item.tipo === 'por_ubicar' || !editarPlataformas) {
-      const fechaPrincipal = lineas[0]?.vencimiento_usuario
+      const fechaPrincipal = elegidas[0]?.vencimiento_usuario
       const tipoGuardar = item.tipo === 'combo' || lineas.length > 1 ? 'combo' : item.tipo
       const { error } = await request('/cuentas/vencimientos/fecha', {
         method: 'PATCH',
         body: JSON.stringify({
           fecha: fechaPrincipal,
           tipo: tipoGuardar,
-          id_cuenta: item.id_cuenta || lineas[0]?.id_cuenta || null,
-          id_puesto: item.id_puesto || lineas[0]?.id_puesto || null,
-          id_por_ubicar: item.id_por_ubicar || lineas[0]?.id_por_ubicar || null,
-          renovaciones: lineas.map((l) => ({
+          id_cuenta: item.id_cuenta || elegidas[0]?.id_cuenta || null,
+          id_puesto: item.id_puesto || elegidas[0]?.id_puesto || null,
+          id_por_ubicar: item.id_por_ubicar || elegidas[0]?.id_por_ubicar || null,
+          // Solo las plataformas marcadas: las demás conservan su fecha
+          renovaciones: elegidas.map((l) => ({
             id_puesto: l.id_puesto,
             id_cuenta: l.id_cuenta,
             id_por_ubicar: l.id_por_ubicar || null,
@@ -372,12 +381,19 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
       <div className="space-y-4">
         {!editarPlataformas ? (
           <div className="space-y-3">
+            {usaCasillas ? (
+              <CasillaTodos
+                total={lineas.length}
+                marcadas={elegidas.length}
+                onChange={(todas) => setLineas((prev) => prev.map((l) => ({ ...l, incluir: todas })))}
+              />
+            ) : null}
             {lineas.map((linea) => (
               <div
                 key={linea.key}
-                className={`rounded-xl border border-gray-700 bg-gray-900/40 p-3 space-y-2 ${esGrupo && !linea.incluir ? 'opacity-50' : ''}`}
+                className={`rounded-xl border border-gray-700 bg-gray-900/40 p-3 space-y-2 ${usaCasillas && !linea.incluir ? 'opacity-50' : ''}`}
               >
-                {esGrupo ? (
+                {usaCasillas ? (
                   <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
                     <input
                       type="checkbox"
@@ -385,7 +401,7 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
                       onChange={(e) => actualizarLinea(linea.key, { incluir: e.target.checked })}
                       className="h-4 w-4 rounded border-gray-600 bg-gray-900"
                     />
-                    Renovar esta cuenta
+                    {esGrupo ? 'Renovar esta cuenta' : 'Renovar esta plataforma'}
                   </label>
                 ) : null}
                 <div>
@@ -403,7 +419,7 @@ export default function RenovarModal({ isOpen, item, onClose, onSaved, saldoFavo
                     </p>
                   ) : null}
                 </div>
-                {esGrupo && !linea.incluir ? null : (
+                {usaCasillas && !linea.incluir ? null : (
                   <>
                 <label className="block text-sm font-medium text-gray-300">Nueva fecha</label>
                 <FechaConAtajos
